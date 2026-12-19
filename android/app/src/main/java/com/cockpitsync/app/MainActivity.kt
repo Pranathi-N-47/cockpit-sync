@@ -47,7 +47,7 @@ class MainActivity : ComponentActivity() {
     @Composable private fun App(vm: CockpitSyncViewModel) {
         val state by vm.state.collectAsState()
         MaterialTheme(colorScheme = darkColorScheme()) {
-            Box(Modifier.fillMaxSize().background(Color(0xFF090D16))) {
+            Box(Modifier.fillMaxSize().background(Color(0xFF090D16)).padding(vertical = 38.dp)) {
                 when (state.screen) {
                     AppScreen.SCAN -> ScanScreen(state.scanning, devices, { vm.setDevice(it.name ?: it.address); vm.beginConnecting(); ble.connect(it) }, ::startScan)
                     AppScreen.CONNECTING -> Center("Connecting to CockpitSync…")
@@ -60,7 +60,8 @@ class MainActivity : ComponentActivity() {
 
     private fun sendIgnition(on: Boolean) {
         commandSequence += 1
-        ble.send("{\"type\":\"ignition\",\"seq\":$commandSequence,\"ts\":${System.currentTimeMillis()},\"state\":\"${if (on) "ON" else "OFF"}\"}")
+        val timestamp = android.os.SystemClock.elapsedRealtime()
+        ble.send("{\"type\":\"ignition\",\"seq\":$commandSequence,\"ts\":$timestamp,\"state\":\"${if (on) "ON" else "OFF"}\"}")
     }
 }
 

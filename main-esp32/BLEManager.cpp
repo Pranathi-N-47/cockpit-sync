@@ -20,6 +20,7 @@ class BLEManager::RxCallbacks : public NimBLECharacteristicCallbacks {
   void onWrite(NimBLECharacteristic* characteristic, NimBLEConnInfo&) override {
     if (!g_ble || g_ble->state_ == nullptr) return;
     std::string value = characteristic->getValue();
+    Serial.printf("[BLE RX] %s\n", value.c_str());
     if (!value.empty()) g_ble->handleLine(value.c_str(), *g_ble->state_);
   }
 };
@@ -58,6 +59,7 @@ bool BLEManager::sendLine(const char* line) {
   if (!connected_ || tx_characteristic_ == nullptr || line == nullptr) return false;
   tx_characteristic_->setValue(line);
   tx_characteristic_->notify();
+  Serial.println(F("[BLE TX] notification sent"));
   return true;
 }
 
@@ -69,11 +71,16 @@ void BLEManager::sendAck(uint32_t ref_seq, const char* cmd, bool ok, const char*
 
 void BLEManager::handleLine(const char* line, ClusterState& state) {
   Protocol::DecodedMessage msg;
-  if (Protocol::decodeLine(line, msg) != Protocol::ParseResult::OK) return;
+  const Protocol::ParseResult result = Protocol::decodeLine(line, msg);
+  if (result != Protocol::ParseResult::OK) {
+    Serial.printf("[BLE ERR] rejected command parse=%u\n", static_cast<unsigned>(result));
+    return;
+  }
 
   if (msg.type == Protocol::MsgType::IGNITION) {
     const char* command = msg.ignition_on ? "ignition_on" : "ignition_off";
     const bool ok = ClusterState_applyIgnitionCommand(state, command, millis()) != IgnitionCmdResult::NACK_INVALID_CMD;
+    Serial.printf("[BLE CMD] %s -> %s\n", command, ok ? "accepted" : "rejected");
     sendAck(msg.seq, command, ok, ok ? "accepted" : "invalid_command");
     return;
   }

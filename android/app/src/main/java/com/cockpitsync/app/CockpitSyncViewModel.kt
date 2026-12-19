@@ -5,6 +5,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONObject
+import android.util.Log
 
 class CockpitSyncViewModel : ViewModel() {
     private val _state = MutableStateFlow(ClusterState())
@@ -36,6 +37,6 @@ class CockpitSyncViewModel : ViewModel() {
                 ignitionOn = json.optInt("ign", 0) != 0,
                 lastUpdateMs = System.currentTimeMillis()
             )
-        }
+        }.onFailure { Log.e("CockpitSyncBLE", "Telemetry parse failed: $line", it) }
     }
 }
