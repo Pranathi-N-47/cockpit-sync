@@ -8,6 +8,7 @@
 #include <string.h>
 
 #include "ClusterState.h"
+#include "BLEManager.h"
 #include "Config.h"
 #include "Protocol.h"
 #include "SensorHAL.h"
@@ -20,6 +21,7 @@ namespace {
 ClusterState g_clusterState;
 SensorHAL g_sensorHal;
 UARTManager g_uartManager(Serial2);
+BLEManager g_bleManager;
 
 uint32_t g_lastLogMs = 0;
 char g_cmdBuf[64];
@@ -102,6 +104,7 @@ void setup() {
 
   g_uartManager.begin(PIN_CLUSTER_UART_RX, PIN_CLUSTER_UART_TX,
                       CLUSTER_UART_BAUD);
+  g_bleManager.begin(g_clusterState);
   g_uartManager.sendIgnitionState(g_clusterState, boot_ms);
 
   Serial.printf("CockpitSync Main ESP32 [%s] ready.\n", FIRMWARE_VERSION);
@@ -111,7 +114,9 @@ void loop() {
   const uint32_t now_ms = millis();
   pollSerial();
   g_sensorHal.update(g_clusterState, now_ms);
+  g_bleManager.update(g_clusterState, now_ms);
   g_uartManager.update(g_clusterState, now_ms);
+  g_bleManager.sendTelemetry(g_clusterState, now_ms);
 
   if ((now_ms - g_lastLogMs) >= DEBUG_LOG_INTERVAL_MS) {
     g_lastLogMs = now_ms;

@@ -27,6 +27,7 @@ import kotlin.math.sin
 
 class MainActivity : ComponentActivity() {
     private val vm: CockpitSyncViewModel by viewModels()
+    private var commandSequence = 0L
     private lateinit var ble: BleManager
     private val devices = mutableStateListOf<BluetoothDevice>()
     private val permissionRequest = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { startScan() }
@@ -54,7 +55,10 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun sendIgnition(on: Boolean) { ble.send("{\"type\":\"ignition\",\"state\":\"${if (on) "ON" else "OFF"}\"}") }
+    private fun sendIgnition(on: Boolean) {
+        commandSequence += 1
+        ble.send("{\"type\":\"ignition\",\"seq\":$commandSequence,\"ts\":${System.currentTimeMillis()},\"state\":\"${if (on) "ON" else "OFF"}\"}")
+    }
 }
 
 @Composable private fun Center(text: String) { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(text, color = Color.White) } }
