@@ -7,8 +7,10 @@ BLEManager* g_ble = nullptr;
 }
 
 class BLEManager::ServerCallbacks : public NimBLEServerCallbacks {
-  void onConnect(NimBLEServer*) override { if (g_ble) g_ble->connected_ = true; }
-  void onDisconnect(NimBLEServer* server) override {
+  void onConnect(NimBLEServer*, NimBLEConnInfo&) override {
+    if (g_ble) g_ble->connected_ = true;
+  }
+  void onDisconnect(NimBLEServer* server, NimBLEConnInfo&, int) override {
     if (g_ble) g_ble->connected_ = false;
     server->startAdvertising();
   }

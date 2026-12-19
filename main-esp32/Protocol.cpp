@@ -511,7 +511,7 @@ bool parseJsonString(const char*& p, char* out, size_t out_cap) {
   return false; // Unterminated string
 }
 
-bool parseJsonNumber(const char*& p, double& out_val, bool& is_integer) {
+bool parseJsonNumber(const char*& p, float& out_val, bool& is_integer) {
   const char* start = p;
   is_integer = true;
 
@@ -549,7 +549,7 @@ bool parseJsonNumber(const char*& p, double& out_val, bool& is_integer) {
   num_buf[nlen] = '\0';
 
   char* endptr = nullptr;
-  out_val = strtod(num_buf, &endptr);
+  out_val = strtof(num_buf, &endptr);
   if (endptr != num_buf + nlen || isnan(out_val) || isinf(out_val)) {
     return false;
   }
@@ -567,7 +567,7 @@ bool parseBoolOrBit(const char*& p, bool& out_bool) {
     out_bool = false;
     return true;
   }
-  double v = 0.0;
+  float v = 0.0f;
   bool is_int = false;
   if (parseJsonNumber(p, v, is_int) && is_int) {
     if (v == 0.0) { out_bool = false; return true; }
@@ -614,7 +614,7 @@ bool skipUnknownJsonValue(const char*& p, int depth = 0) {
   if (strncmp(p, "true", 4) == 0)  { p += 4; return true; }
   if (strncmp(p, "false", 5) == 0) { p += 5; return true; }
   if (strncmp(p, "null", 4) == 0)  { p += 4; return true; }
-  double dummy = 0.0;
+  float dummy = 0.0f;
   bool is_int = false;
   return parseJsonNumber(p, dummy, is_int);
 }
@@ -625,7 +625,7 @@ bool parseRawAdcArray(const char*& p, uint16_t out_raw[SENSOR_CHANNEL_COUNT], bo
   ++p;
   for (uint8_t i = 0; i < SENSOR_CHANNEL_COUNT; ++i) {
     skipWs(p);
-    double v = 0.0;
+    float v = 0.0f;
     bool is_int = false;
     if (!parseJsonNumber(p, v, is_int) || !is_int) {
       return false;
@@ -726,12 +726,12 @@ ParseResult decodeLine(const char* line, DecodedMessage& out_msg) {
       if (!parseJsonString(p, type_str, sizeof(type_str))) return ParseResult::ERR_MALFORMED_JSON;
       has_type = true;
     } else if (strcmp(key, "seq") == 0) {
-      double v = 0.0; bool is_int = false;
+      float v = 0.0f; bool is_int = false;
       if (!parseJsonNumber(p, v, is_int)) return ParseResult::ERR_MALFORMED_JSON;
       if (!is_int || v < 1.0 || v > 4294967295.0) invalid_value = true;
       else { out_msg.seq = static_cast<uint32_t>(v); has_seq = true; }
     } else if (strcmp(key, "ts") == 0 || strcmp(key, "timestamp_ms") == 0) {
-      double v = 0.0; bool is_int = false;
+      float v = 0.0f; bool is_int = false;
       if (!parseJsonNumber(p, v, is_int)) return ParseResult::ERR_MALFORMED_JSON;
       if (!is_int || v < 0.0 || v > 4294967295.0) invalid_value = true;
       else { out_msg.ts = static_cast<uint32_t>(v); has_ts = true; }
@@ -746,31 +746,31 @@ ParseResult decodeLine(const char* line, DecodedMessage& out_msg) {
       if (!parseBoolOrBit(p, b)) return ParseResult::ERR_MALFORMED_JSON;
       out_msg.telemetry.ble_connected = b;
     } else if (strcmp(key, "fuel") == 0) {
-      double v = 0.0; bool is_int = false;
+      float v = 0.0f; bool is_int = false;
       if (!parseJsonNumber(p, v, is_int)) return ParseResult::ERR_MALFORMED_JSON;
       if (v < 0.0 || v > 100.0) invalid_value = true;
       out_msg.telemetry.fuel_percent = static_cast<float>(v);
       has_telemetry_fields = true;
     } else if (strcmp(key, "battery_v") == 0) {
-      double v = 0.0; bool is_int = false;
+      float v = 0.0f; bool is_int = false;
       if (!parseJsonNumber(p, v, is_int)) return ParseResult::ERR_MALFORMED_JSON;
       if (v < 0.0 || v > 18.0) invalid_value = true;
       out_msg.telemetry.battery_voltage = static_cast<float>(v);
       has_telemetry_fields = true;
     } else if (strcmp(key, "speed_kmh") == 0) {
-      double v = 0.0; bool is_int = false;
+      float v = 0.0f; bool is_int = false;
       if (!parseJsonNumber(p, v, is_int)) return ParseResult::ERR_MALFORMED_JSON;
       if (v < 0.0 || v > 200.0) invalid_value = true;
       out_msg.telemetry.speed_kmh = static_cast<float>(v);
       has_telemetry_fields = true;
     } else if (strcmp(key, "rpm") == 0) {
-      double v = 0.0; bool is_int = false;
+      float v = 0.0f; bool is_int = false;
       if (!parseJsonNumber(p, v, is_int)) return ParseResult::ERR_MALFORMED_JSON;
       if (v < 0.0 || v > 8000.0) invalid_value = true;
       out_msg.telemetry.rpm = static_cast<float>(v);
       has_telemetry_fields = true;
     } else if (strcmp(key, "engine_temp_c") == 0) {
-      double v = 0.0; bool is_int = false;
+      float v = 0.0f; bool is_int = false;
       if (!parseJsonNumber(p, v, is_int)) return ParseResult::ERR_MALFORMED_JSON;
       if (v < 0.0 || v > 130.0) invalid_value = true;
       out_msg.telemetry.engine_temp_c = static_cast<float>(v);
@@ -845,7 +845,7 @@ ParseResult decodeLine(const char* line, DecodedMessage& out_msg) {
       if (!parseJsonString(p, out_msg.ui_event.action, sizeof(out_msg.ui_event.action)))
         return ParseResult::ERR_MALFORMED_JSON;
     } else if (strcmp(key, "ref_seq") == 0) {
-      double v = 0.0; bool is_int = false;
+      float v = 0.0f; bool is_int = false;
       if (!parseJsonNumber(p, v, is_int)) return ParseResult::ERR_MALFORMED_JSON;
       if (!is_int || v < 0.0 || v > 4294967295.0) invalid_value = true;
       else out_msg.ack.ref_seq = static_cast<uint32_t>(v);
