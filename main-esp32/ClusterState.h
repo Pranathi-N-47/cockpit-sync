@@ -3,29 +3,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include "Config.h"
-
-// Sensor channel indices (fixed order across diagnostics and state arrays)
-enum SensorChannel : uint8_t {
-  CH_FUEL = 0,
-  CH_BATTERY = 1,
-  CH_SPEED = 2,
-  CH_RPM = 3,
-  CH_ENGINE_TEMP = 4,
-  SENSOR_CHANNEL_COUNT = 5
-};
-
-// Simulated ignition state (defaults to OFF on power-up/reset)
-enum class IgnitionState : uint8_t {
-  OFF = 0,
-  ON  = 1
-};
-
-// Active CYD screen tracking
-enum class ClusterScreen : uint8_t {
-  DASHBOARD   = 0,
-  NAVIGATION  = 1,
-  DIAGNOSTICS = 2
-};
+#include "Protocol.h"
 
 // Command acknowledgement outcomes
 enum class IgnitionCmdResult : uint8_t {
@@ -34,20 +12,6 @@ enum class IgnitionCmdResult : uint8_t {
   ACK_TURNED_OFF,
   ACK_ALREADY_OFF,
   NACK_INVALID_CMD
-};
-
-// Authoritative fault bitmask definitions (specs.md Section 5 + system faults)
-enum ClusterFaultBits : uint32_t {
-  FAULT_NONE             = 0u,
-  FAULT_SPEED_HIGH       = (1u << 0), // SPEED_HIGH
-  FAULT_BATTERY_LOW      = (1u << 1), // BATTERY_LOW
-  FAULT_BATTERY_HIGH     = (1u << 2), // BATTERY_HIGH
-  FAULT_FUEL_LOW         = (1u << 3), // FUEL_LOW
-  FAULT_RPM_HIGH         = (1u << 4), // RPM_HIGH
-  FAULT_ENGINE_TEMP_HIGH = (1u << 5), // ENGINE_TEMP_HIGH
-  FAULT_SENSOR_FAULT     = (1u << 6), // SENSOR_FAULT
-  FAULT_UART_STALE       = (1u << 7), // UART_DISCONNECTED
-  FAULT_BLE_DISCONNECTED = (1u << 8)  // BLE_DISCONNECTED
 };
 
 // Authoritative cluster telemetry and control state owned by Main ESP32
@@ -79,12 +43,17 @@ struct ClusterState {
   uint32_t sequence;
   uint32_t timestamp_ms;
   uint32_t last_sensor_update_ms;
+  uint32_t last_cyd_rx_ms;
 
   // System / connection state
-  IgnitionState ignition;
-  ClusterScreen active_screen;
-  bool          ble_connected;
-  bool          cyd_connected;
+  IgnitionState  ignition;
+  ClusterScreen  active_screen;
+  bool           ble_connected;
+  bool           cyd_connected;
+
+  // Connected cockpit navigation & call state
+  NavigationData nav;
+  CallData       call;
 };
 
 // Lifecycle & pure conversion/validation helpers (host-testable)
@@ -109,6 +78,9 @@ IgnitionCmdResult ClusterState_applyIgnitionCommand(
     ClusterState& state,
     const char* cmd,
     uint32_t now_ms);
+
+// Updates CYD connection status and FAULT_UART_STALE bit cleanly
+void ClusterState_setCydConnected(ClusterState& state, bool connected);
 
 // Maps individual fault bit to machine-readable name from specs.md (or nullptr if unknown)
 const char* ClusterState_faultBitName(uint32_t single_bit);

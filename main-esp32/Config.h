@@ -5,7 +5,7 @@
 namespace ClusterConfig {
 
 // Firmware version identifier
-static constexpr const char* FIRMWARE_VERSION = "0.1.0-phase3";
+static constexpr const char* FIRMWARE_VERSION = "0.2.0-phase4";
 
 // ---------------------------------------------------------------------------
 // Main ESP32 Potentiometer Pin Assignments (ADC1 Only — BLE/Wi-Fi Compatible)
@@ -41,10 +41,14 @@ static constexpr uint32_t SENSOR_SAMPLE_INTERVAL_MS = 40;    // 25 Hz non-blocki
 static constexpr uint32_t SENSOR_STALE_TIMEOUT_MS   = 500;   // Internal sensor freshness timeout
 
 // ---------------------------------------------------------------------------
-// Telemetry & Diagnostics Scheduling
+// UART Protocol, Telemetry, and Timeout Parameters
 // ---------------------------------------------------------------------------
-static constexpr uint32_t UART_TELEMETRY_INTERVAL_MS  = 100; // 10 Hz target for Phase 4+
-static constexpr uint32_t DEBUG_LOG_INTERVAL_MS       = 500; // 2 Hz USB Serial diagnostic stream
+static constexpr uint32_t UART_TELEMETRY_ACTIVE_MS  = 100;  // 10 Hz when ignition is ON
+static constexpr uint32_t UART_TELEMETRY_STANDBY_MS = 500;  // 2 Hz keepalive when ignition is OFF
+static constexpr uint32_t UART_CYD_HEARTBEAT_TIMEOUT_MS = 2500; // CYD considered disconnected after 2.5 s
+static constexpr uint32_t UART_ACK_RETRY_INTERVAL_MS    = 250;  // Ignition command retry interval
+static constexpr uint8_t  UART_ACK_MAX_RETRIES          = 3;    // Retries if CYD ACK not received
+static constexpr uint32_t DEBUG_LOG_INTERVAL_MS         = 500;  // 2 Hz USB Serial diagnostic stream
 
 // ---------------------------------------------------------------------------
 // Signal Engineering Ranges & Authoritative Warning Thresholds (specs.md)

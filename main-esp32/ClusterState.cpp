@@ -14,8 +14,17 @@ void ClusterState_init(ClusterState& state, uint32_t now_ms) {
   state.cyd_connected         = false;
   state.timestamp_ms          = now_ms;
   state.last_sensor_update_ms = now_ms;
+  state.last_cyd_rx_ms        = 0;
   state.sequence              = 0;
   state.fault_flags           = FAULT_NONE;
+
+  // Honest initial availability: unavailable until Android provides valid data
+  state.nav.available = false;
+  state.nav.active    = false;
+  strcpy(state.nav.direction, "NONE");
+
+  strcpy(state.call.state, "NONE");
+  state.call.control_available = false;
 }
 
 float ClusterState_clamp(float value, float min_val, float max_val) {
@@ -50,15 +59,12 @@ void ClusterState_updateFromAdc(
     state.filtered_adc[i] = ClusterState_clamp(filtered_adc[i], 0.0f, ADC_MAX_RAW_FLOAT);
   }
 
-  // Normalized [0.0 .. 1.0] per specs.md Section 4
   const float norm_fuel  = state.filtered_adc[CH_FUEL]        / ADC_MAX_RAW_FLOAT;
   const float norm_batt  = state.filtered_adc[CH_BATTERY]     / ADC_MAX_RAW_FLOAT;
   const float norm_speed = state.filtered_adc[CH_SPEED]       / ADC_MAX_RAW_FLOAT;
   const float norm_rpm   = state.filtered_adc[CH_RPM]         / ADC_MAX_RAW_FLOAT;
   const float norm_temp  = state.filtered_adc[CH_ENGINE_TEMP] / ADC_MAX_RAW_FLOAT;
 
-  // Convert and clamp to configured engineering ranges, quantized to 0.1 display precision
-  // so displayed numbers and threshold comparisons never disagree at exact boundaries.
   state.fuel_percent = ClusterState_clamp(
       ClusterState_roundTenth(norm_fuel * FUEL_MAX_PCT),
       FUEL_MIN_PCT, FUEL_MAX_PCT);
@@ -88,7 +94,6 @@ void ClusterState_updateFromAdc(
 }
 
 void ClusterState_evaluateWarnings(ClusterState& state) {
-  // Explicit comparisons matching specs.md Section 5
   state.warn_speed_high       = (state.speed_kmh > SPEED_WARN_HIGH_KMH);
   state.warn_battery_low      = (state.battery_voltage < BATTERY_WARN_LOW_V);
   state.warn_battery_high     = (state.battery_voltage > BATTERY_WARN_HIGH_V);
@@ -96,7 +101,6 @@ void ClusterState_evaluateWarnings(ClusterState& state) {
   state.warn_rpm_high         = (state.rpm > RPM_WARN_HIGH);
   state.warn_engine_temp_high = (state.engine_temp_c > ENGINE_TEMP_WARN_HIGH_C);
 
-  // Preserve non-sensor communication fault bits while refreshing signal warning bits
   const uint32_t preserved_comm_bits =
       state.fault_flags & (FAULT_UART_STALE | FAULT_BLE_DISCONNECTED);
 
@@ -144,19 +148,17 @@ IgnitionCmdResult ClusterState_applyIgnitionCommand(
   return IgnitionCmdResult::NACK_INVALID_CMD;
 }
 
-const char* ClusterState_faultBitName(uint32_t single_bit) {
-  switch (single_bit) {
-    case FAULT_SPEED_HIGH:       return "SPEED_HIGH";
-    case FAULT_BATTERY_LOW:      return "BATTERY_LOW";
-    case FAULT_BATTERY_HIGH:     return "BATTERY_HIGH";
-    case FAULT_FUEL_LOW:         return "FUEL_LOW";
-    case FAULT_RPM_HIGH:         return "RPM_HIGH";
-    case FAULT_ENGINE_TEMP_HIGH: return "ENGINE_TEMP_HIGH";
-    case FAULT_SENSOR_FAULT:     return "SENSOR_FAULT";
-    case FAULT_UART_STALE:       return "UART_DISCONNECTED";
-    case FAULT_BLE_DISCONNECTED: return "BLE_DISCONNECTED";
-    default:                     return nullptr;
+void ClusterState_setCydConnected(ClusterState& state, bool connected) {
+  state.cyd_connected = connected;
+  if (connected) {
+    state.fault_flags &= ~FAULT_UART_STALE;
+  } else {
+    state.fault_flags |= FAULT_UART_STALE;
   }
+}
+
+const char* ClusterState_faultBitName(uint32_t single_bit) {
+  return Protocol::faultBitToName(single_bit);
 }
 
 size_t ClusterState_formatFaultList(uint32_t fault_flags, char* out_buf, size_t out_buf_size) {
