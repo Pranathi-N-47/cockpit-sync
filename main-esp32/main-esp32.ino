@@ -22,6 +22,14 @@ ClusterState g_clusterState;
 SensorHAL g_sensorHal;
 UARTManager g_uartManager(Serial2);
 BLEManager g_bleManager;
+NavigationData g_last_nav{};
+CallData g_last_call{};
+
+bool forwardCallAction(const char* action, const char*& detail) {
+  const bool ok = g_bleManager.sendCallAction(action);
+  detail = ok ? "forwarded_to_phone" : "ble_disconnected";
+  return ok;
+}
 
 uint32_t g_lastLogMs = 0;
 char g_cmdBuf[64];
@@ -104,6 +112,7 @@ void setup() {
 
   g_uartManager.begin(PIN_CLUSTER_UART_RX, PIN_CLUSTER_UART_TX,
                       CLUSTER_UART_BAUD);
+  g_uartManager.setCallActionCallback(forwardCallAction);
   g_bleManager.begin(g_clusterState);
   g_uartManager.sendIgnitionState(g_clusterState, boot_ms);
 
@@ -116,6 +125,14 @@ void loop() {
   g_sensorHal.update(g_clusterState, now_ms);
   g_bleManager.update(g_clusterState, now_ms);
   g_uartManager.update(g_clusterState, now_ms);
+  if (memcmp(&g_last_nav, &g_clusterState.nav, sizeof(NavigationData)) != 0) {
+    g_last_nav = g_clusterState.nav;
+    g_uartManager.sendNavigationState(g_clusterState, now_ms);
+  }
+  if (memcmp(&g_last_call, &g_clusterState.call, sizeof(CallData)) != 0) {
+    g_last_call = g_clusterState.call;
+    g_uartManager.sendCallState(g_clusterState, now_ms);
+  }
   g_bleManager.sendTelemetry(g_clusterState, now_ms);
 
   if ((now_ms - g_lastLogMs) >= DEBUG_LOG_INTERVAL_MS) {

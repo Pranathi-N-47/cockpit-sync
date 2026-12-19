@@ -10,7 +10,7 @@ static constexpr uint8_t kChannelPins[SENSOR_CHANNEL_COUNT] = {
     PIN_POT_FUEL,        // CH_FUEL        -> GPIO33
     PIN_POT_BATTERY,     // CH_BATTERY     -> GPIO34 (input-only)
     PIN_POT_SPEED,       // CH_SPEED       -> GPIO35 (input-only)
-    PIN_POT_RPM,         // CH_RPM         -> GPIO36 (input-only)
+    PIN_POT_RPM,         // CH_RPM         -> GPIO36 (ADC1_CH0, input-only)
     PIN_POT_ENGINE_TEMP  // CH_ENGINE_TEMP -> GPIO32
 };
 

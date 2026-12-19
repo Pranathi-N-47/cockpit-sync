@@ -19,6 +19,7 @@ class CockpitSyncViewModel : ViewModel() {
     }
 
     fun beginScan() { _state.value = _state.value.copy(scanning = true, screen = AppScreen.SCAN) }
+    fun finishScan() { _state.value = _state.value.copy(scanning = false) }
     fun setDevice(name: String) { _state.value = _state.value.copy(scanning = false, deviceName = name) }
     fun beginConnecting() { _state.value = _state.value.copy(connecting = true, screen = AppScreen.CONNECTING) }
 

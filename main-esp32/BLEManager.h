@@ -11,6 +11,7 @@ public:
   void begin(ClusterState& state);
   void update(ClusterState& state, uint32_t now_ms);
   bool sendTelemetry(const ClusterState& state, uint32_t now_ms);
+  bool sendCallAction(const char* action);
 
 private:
   class ServerCallbacks;

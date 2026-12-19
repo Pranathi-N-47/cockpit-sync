@@ -39,7 +39,10 @@ class MainActivity : ComponentActivity() {
         if (android.os.Build.VERSION.SDK_INT >= 31) permissionRequest.launch(arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)) else startScan()
     }
 
-    private fun startScan() { ble.scan() }
+    private fun startScan() {
+        vm.beginScan()
+        ble.scan()
+    }
 
     @Composable private fun App(vm: CockpitSyncViewModel) {
         val state by vm.state.collectAsState()
@@ -69,7 +72,7 @@ class MainActivity : ComponentActivity() {
             Text("CockpitSync", color = Color.White, style = MaterialTheme.typography.headlineMedium)
             Text(if (scanning) "Scanning for device…" else "Select a device", color = Color.LightGray)
             Spacer(Modifier.height(12.dp))
-            Button(onClick = scan) { Text("SCAN") }
+            Button(onClick = scan, enabled = !scanning) { Text(if (scanning) "SCANNING" else "SCAN") }
             LazyColumn(Modifier.fillMaxWidth().heightIn(max = 240.dp)) {
                 items(devices) { device ->
                     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {

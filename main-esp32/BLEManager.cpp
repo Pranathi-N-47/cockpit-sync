@@ -83,7 +83,27 @@ void BLEManager::handleLine(const char* line, ClusterState& state) {
     const bool ok = Protocol::stringToScreen(msg.ui_event.screen, screen);
     if (ok) state.active_screen = screen;
     sendAck(msg.seq, "screen_select", ok, ok ? "accepted" : "invalid_screen");
+    return;
   }
+
+  if (msg.type == Protocol::MsgType::NAV) {
+    state.nav = msg.nav;
+    return;
+  }
+
+  if (msg.type == Protocol::MsgType::CALL) {
+    state.call = msg.call;
+  }
+}
+
+bool BLEManager::sendCallAction(const char* action) {
+  if (action == nullptr) return false;
+  char line[Protocol::MAX_UART_FRAME_LEN + 2];
+  Protocol::UiEventFrame event{};
+  strncpy(event.event, "call_action", sizeof(event.event) - 1);
+  strncpy(event.action, action, sizeof(event.action) - 1);
+  const size_t n = Protocol::encodeUiCallAction(line, sizeof(line), ++tx_seq_, millis(), action);
+  return n > 0 && sendLine(line);
 }
 
 bool BLEManager::sendTelemetry(const ClusterState& state, uint32_t now_ms) {
