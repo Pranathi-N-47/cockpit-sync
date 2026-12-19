@@ -1,22 +1,29 @@
-# Plans, logs, and scratch notes
-*plan*.md
-*log*.md
-*.log
-logs/
-docs/
-
-# Arduino / ESP32 build outputs
-build/
-*.bin
-*.elf
-*.map
-
-# Android / Gradle build outputs
-.gradle/
+# Android / Gradle generated files
 android/.gradle/
 android/build/
 android/app/build/
+android/.idea/
 android/local.properties
-*.iml
+android/**/*.iml
+android/**/*.apk
+android/**/*.aab
+
+# IDE and operating-system files
 .idea/
+*.iml
+.vscode/
 .DS_Store
+Thumbs.db
+
+# Arduino generated/build files
+**/build/
+**/.pio/
+**/*.hex
+**/*.bin
+**/*.elf
+**/*.map
+
+# Local logs and temporary files
+*.log
+*.tmp
+*.bak
