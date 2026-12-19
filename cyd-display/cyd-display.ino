@@ -27,6 +27,7 @@ void setup() {
 
   // Initialize ST7796 + XPT2046 + LVGL 9 first (backlight immediately set to 0% standby),
   // then start UART2 on P3 (RX=GPIO35, TX=GPIO22).
+  g_displayHal.attachUart(g_uartManager);
   g_displayHal.begin();
   g_uartManager.begin(PIN_CLUSTER_UART_RX, PIN_CLUSTER_UART_TX, CLUSTER_UART_BAUD);
 

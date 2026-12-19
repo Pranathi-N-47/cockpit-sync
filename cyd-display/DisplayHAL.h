@@ -4,9 +4,14 @@
 #include "DisplayState.h"
 #include "PanelDriver.h"
 
+class UARTManager;
+
 class DisplayHAL {
 public:
   DisplayHAL();
+
+  void attachUart(UARTManager& uart) { uart_ = &uart; }
+  void selectScreen(ClusterScreen screen);
 
   // Initializes ST7796 + XPT2046 + LVGL 9 in 480x320 landscape with backlight OFF (standby)
   void begin();
@@ -29,6 +34,8 @@ private:
 
   bool        initialized_;
   bool        backlight_on_;
+  UARTManager* uart_;
+  DisplayState* state_;
   PanelDriver panel_;
 
   // Cached values to update only changed LVGL objects (prevents flicker)

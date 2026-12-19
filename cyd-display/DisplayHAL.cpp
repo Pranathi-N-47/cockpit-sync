@@ -3,6 +3,7 @@
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
+#include "UARTManager.h"
 
 using namespace CydConfig;
 
@@ -34,6 +35,7 @@ lv_obj_t* g_nav_distance   = nullptr;
 lv_obj_t* g_nav_eta        = nullptr;
 lv_obj_t* g_diag_text      = nullptr;
 lv_obj_t* g_call_text      = nullptr;
+DisplayHAL* g_display_hal  = nullptr;
 
 void setScreenVisible(lv_obj_t* root, bool visible) {
   if (root == nullptr) return;
@@ -46,11 +48,14 @@ void screenButtonEvent(lv_event_t* event) {
   setScreenVisible(g_root_dash, screen == ClusterScreen::DASHBOARD);
   setScreenVisible(g_root_nav, screen == ClusterScreen::NAVIGATION);
   setScreenVisible(g_root_diag, screen == ClusterScreen::DIAGNOSTICS);
+  if (g_display_hal != nullptr) {
+    g_display_hal->selectScreen(screen);
+  }
 }
 
 lv_obj_t* createScreenButton(lv_obj_t* parent, const char* text, int16_t x, ClusterScreen screen) {
   lv_obj_t* button = lv_button_create(parent);
-  lv_obj_set_size(button, 70, 24);
+  lv_obj_set_size(button, 62, 24);
   lv_obj_set_pos(button, x, 3);
   lv_obj_add_event_cb(button, screenButtonEvent, LV_EVENT_CLICKED,
                       reinterpret_cast<void*>(static_cast<uintptr_t>(screen)));
@@ -136,6 +141,8 @@ lv_obj_t* createStaticZoneArc(
 DisplayHAL::DisplayHAL()
     : initialized_(false),
       backlight_on_(false),
+      uart_(nullptr),
+      state_(nullptr),
       cached_speed_tenth_(-1),
       cached_rpm_(-1),
       cached_fuel_tenth_(-1),
@@ -145,7 +152,18 @@ DisplayHAL::DisplayHAL()
       cached_stale_(false),
       cached_has_tel_(false),
       cached_ble_(false),
-      cached_uart_status_(UartConnectionStatus::WAITING_FOR_DATA) {}
+      cached_uart_status_(UartConnectionStatus::WAITING_FOR_DATA) {
+  g_display_hal = this;
+}
+
+void DisplayHAL::selectScreen(ClusterScreen screen) {
+  if (state_ != nullptr) {
+    state_->active_screen = screen;
+  }
+  if (uart_ != nullptr) {
+    uart_->sendScreenSelect(screen, millis());
+  }
+}
 
 void DisplayHAL::begin() {
   if (!panel_.begin(CYD_ROTATION, LVGL_MAX_BUF_BYTES)) {
@@ -197,22 +215,30 @@ void DisplayHAL::buildDashboardUi() {
   lv_obj_align(brand, LV_ALIGN_LEFT_MID, 10, 0);
 
   g_lbl_status = lv_label_create(header);
-  lv_label_set_text(g_lbl_status, "WAITING FOR DATA");
+  lv_label_set_text(g_lbl_status, "NOT CONNECTED");
   lv_obj_set_style_text_font(g_lbl_status, &lv_font_montserrat_14, 0);
-  lv_obj_set_style_text_color(g_lbl_status, lv_color_hex(COL_AMBER), 0);
-  lv_obj_align(g_lbl_status, LV_ALIGN_CENTER, 8, 0);
+  lv_obj_set_style_text_color(g_lbl_status, lv_color_hex(COL_RED), 0);
+  lv_obj_set_size(g_lbl_status, 180, 24);
+  lv_obj_set_pos(g_lbl_status, 100, 3);
+  lv_obj_set_style_text_align(g_lbl_status, LV_TEXT_ALIGN_CENTER, 0);
 
   g_lbl_ble = lv_label_create(header);
   lv_label_set_text(g_lbl_ble, "BLE OFF");
   lv_obj_set_style_text_font(g_lbl_ble, &lv_font_montserrat_14, 0);
   lv_obj_set_style_text_color(g_lbl_ble, lv_color_hex(COL_STALE), 0);
-  lv_obj_align(g_lbl_ble, LV_ALIGN_RIGHT_MID, -74, 0);
+  lv_obj_set_size(g_lbl_ble, 60, 24);
+  lv_obj_set_pos(g_lbl_ble, 350, 3);
+  lv_obj_set_style_text_align(g_lbl_ble, LV_TEXT_ALIGN_CENTER, 0);
 
   g_lbl_uart = lv_label_create(header);
   lv_label_set_text(g_lbl_uart, "UART WAIT");
   lv_obj_set_style_text_font(g_lbl_uart, &lv_font_montserrat_14, 0);
   lv_obj_set_style_text_color(g_lbl_uart, lv_color_hex(COL_AMBER), 0);
-  lv_obj_align(g_lbl_uart, LV_ALIGN_RIGHT_MID, -8, 0);
+  lv_obj_set_size(g_lbl_uart, 60, 24);
+  lv_obj_set_pos(g_lbl_uart, 414, 3);
+  lv_obj_set_style_text_align(g_lbl_uart, LV_TEXT_ALIGN_CENTER, 0);
+  lv_obj_set_hidden(g_lbl_ble, true);
+  lv_obj_set_hidden(g_lbl_uart, true);
 
   // -------------------------------------------------------------------------
   // 2. Left Half — Large Analog Speedometer (0..200 km/h, warn > 140 km/h)
@@ -495,9 +521,9 @@ void DisplayHAL::buildDashboardUi() {
   lv_obj_set_style_text_color(g_lbl_temp_val, lv_color_hex(COL_STALE), 0);
   lv_obj_align(g_lbl_temp_val, LV_ALIGN_RIGHT_MID, -10, 0);
 
-  createScreenButton(header, "DASH", 250, ClusterScreen::DASHBOARD);
-  createScreenButton(header, "NAV", 322, ClusterScreen::NAVIGATION);
-  createScreenButton(header, "DIAG", 394, ClusterScreen::DIAGNOSTICS);
+  createScreenButton(header, "DASH", 288, ClusterScreen::DASHBOARD);
+  createScreenButton(header, "NAV", 352, ClusterScreen::NAVIGATION);
+  createScreenButton(header, "DIAG", 416, ClusterScreen::DIAGNOSTICS);
 
   buildNavigationUi();
   buildDiagnosticsUi();
@@ -506,6 +532,7 @@ void DisplayHAL::buildDashboardUi() {
 
 void DisplayHAL::buildNavigationUi() {
   g_root_nav = lv_obj_create(lv_screen_active());
+  lv_obj_set_scrollable(g_root_nav, false);
   lv_obj_set_size(g_root_nav, SCREEN_WIDTH, SCREEN_HEIGHT);
   lv_obj_set_style_bg_color(g_root_nav, lv_color_hex(COL_BG), 0);
   lv_obj_set_style_bg_opa(g_root_nav, LV_OPA_COVER, 0);
@@ -540,13 +567,14 @@ void DisplayHAL::buildNavigationUi() {
   lv_obj_set_style_text_color(g_nav_eta, lv_color_hex(COL_TEXT_SEC), 0);
   lv_obj_align(g_nav_distance, LV_ALIGN_BOTTOM_LEFT, 0, -20);
   lv_obj_align(g_nav_eta, LV_ALIGN_BOTTOM_RIGHT, 0, -20);
-  createScreenButton(g_root_nav, "DASH", 250, ClusterScreen::DASHBOARD);
-  createScreenButton(g_root_nav, "NAV", 322, ClusterScreen::NAVIGATION);
-  createScreenButton(g_root_nav, "DIAG", 394, ClusterScreen::DIAGNOSTICS);
+  createScreenButton(g_root_nav, "DASH", 288, ClusterScreen::DASHBOARD);
+  createScreenButton(g_root_nav, "NAV", 352, ClusterScreen::NAVIGATION);
+  createScreenButton(g_root_nav, "DIAG", 416, ClusterScreen::DIAGNOSTICS);
 }
 
 void DisplayHAL::buildDiagnosticsUi() {
   g_root_diag = lv_obj_create(lv_screen_active());
+  lv_obj_set_scrollable(g_root_diag, false);
   lv_obj_set_size(g_root_diag, SCREEN_WIDTH, SCREEN_HEIGHT);
   lv_obj_set_style_bg_color(g_root_diag, lv_color_hex(COL_BG), 0);
   lv_obj_set_style_bg_opa(g_root_diag, LV_OPA_COVER, 0);
@@ -564,13 +592,14 @@ void DisplayHAL::buildDiagnosticsUi() {
   lv_obj_set_style_text_font(g_diag_text, &lv_font_montserrat_14, 0);
   lv_obj_set_style_text_color(g_diag_text, lv_color_hex(COL_TEXT_PRI), 0);
   lv_obj_align(g_diag_text, LV_ALIGN_TOP_LEFT, 0, 42);
-  createScreenButton(g_root_diag, "DASH", 250, ClusterScreen::DASHBOARD);
-  createScreenButton(g_root_diag, "NAV", 322, ClusterScreen::NAVIGATION);
-  createScreenButton(g_root_diag, "DIAG", 394, ClusterScreen::DIAGNOSTICS);
+  createScreenButton(g_root_diag, "DASH", 288, ClusterScreen::DASHBOARD);
+  createScreenButton(g_root_diag, "NAV", 352, ClusterScreen::NAVIGATION);
+  createScreenButton(g_root_diag, "DIAG", 416, ClusterScreen::DIAGNOSTICS);
 }
 
 void DisplayHAL::buildCallOverlay() {
   g_call_overlay = lv_obj_create(lv_screen_active());
+  lv_obj_set_scrollable(g_call_overlay, false);
   lv_obj_set_size(g_call_overlay, 440, 180);
   lv_obj_center(g_call_overlay);
   lv_obj_set_style_bg_color(g_call_overlay, lv_color_hex(COL_HEADER), 0);
@@ -591,6 +620,7 @@ void DisplayHAL::update(DisplayState& state) {
   }
 
   applyIgnitionGate(state);
+  state_ = &state;
 
   // While ignition is OFF, backlight stays 0% and LVGL rendering stays idle
   if (!state.ignition_on) {
@@ -684,55 +714,15 @@ void DisplayHAL::applyIgnitionGate(DisplayState& state) {
 void DisplayHAL::syncStatusHeader(const DisplayState& state, bool force) {
   if (force || state.ble_connected != cached_ble_) {
     cached_ble_ = state.ble_connected;
-    lv_label_set_text(g_lbl_ble, state.ble_connected ? "BLE ON" : "BLE OFF");
-    lv_obj_set_style_text_color(
-        g_lbl_ble,
-        lv_color_hex(state.ble_connected ? COL_GREEN : COL_STALE),
-        0);
+    const char* st_txt = state.ble_connected ? "CONNECTED" : "NOT CONNECTED";
+    const uint32_t st_col = state.ble_connected ? COL_GREEN : COL_STALE;
+    lv_label_set_text(g_lbl_status, st_txt);
+    lv_obj_set_style_text_color(g_lbl_status, lv_color_hex(st_col), 0);
   }
 
   if (force || state.uart_status != cached_uart_status_) {
     cached_uart_status_ = state.uart_status;
-    const char* utxt = "UART WAIT";
-    uint32_t ucol    = COL_AMBER;
-    if (state.uart_status == UartConnectionStatus::CONNECTED) {
-      utxt = "UART OK";
-      ucol = COL_GREEN;
-    } else if (state.uart_status == UartConnectionStatus::STALE_DATA) {
-      utxt = "UART STALE";
-      ucol = COL_RED;
-    } else if (state.uart_status == UartConnectionStatus::DISCONNECTED) {
-      utxt = "UART LOST";
-      ucol = COL_RED;
-    }
-    lv_label_set_text(g_lbl_uart, utxt);
-    lv_obj_set_style_text_color(g_lbl_uart, lv_color_hex(ucol), 0);
   }
-
-  // Primary status / active fault banner in top center
-  const char* st_txt = "CONNECTED";
-  uint32_t    st_col = COL_GREEN;
-
-  if (state.uart_status == UartConnectionStatus::WAITING_FOR_DATA) {
-    st_txt = "WAITING FOR DATA";
-    st_col = COL_AMBER;
-  } else if (state.uart_status == UartConnectionStatus::DISCONNECTED) {
-    st_txt = LV_SYMBOL_WARNING " UART DISCONNECTED";
-    st_col = COL_RED;
-  } else if (state.telemetry_stale || state.uart_status == UartConnectionStatus::STALE_DATA) {
-    st_txt = LV_SYMBOL_WARNING " STALE DATA";
-    st_col = COL_RED;
-  } else if (state.fault_flags & FAULT_SENSOR_FAULT) {
-    st_txt = LV_SYMBOL_WARNING " SENSOR FAULT";
-    st_col = COL_RED;
-  } else if (state.fault_flags & (FAULT_SPEED_HIGH | FAULT_BATTERY_LOW | FAULT_BATTERY_HIGH |
-                                  FAULT_FUEL_LOW | FAULT_RPM_HIGH | FAULT_ENGINE_TEMP_HIGH)) {
-    st_txt = LV_SYMBOL_WARNING " CHECK WARNINGS";
-    st_col = COL_AMBER;
-  }
-
-  lv_label_set_text(g_lbl_status, st_txt);
-  lv_obj_set_style_text_color(g_lbl_status, lv_color_hex(st_col), 0);
 }
 
 void DisplayHAL::syncTelemetryWidgets(const DisplayState& state, bool force) {

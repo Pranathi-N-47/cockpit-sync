@@ -63,6 +63,11 @@ struct CallData {
 namespace Protocol {
 
 static constexpr size_t MAX_UART_FRAME_LEN = 384; // Max characters per JSON line (excluding '\n')
+static constexpr uint16_t PROTOCOL_VERSION = 1;
+
+static constexpr const char* BLE_SERVICE_UUID = "7d6f0001-6b7d-4c6d-9f01-435043534e43";
+static constexpr const char* BLE_RX_UUID      = "7d6f0002-6b7d-4c6d-9f01-435043534e43";
+static constexpr const char* BLE_TX_UUID      = "7d6f0003-6b7d-4c6d-9f01-435043534e43";
 
 enum class FrameFeedResult : uint8_t {
   NONE = 0,

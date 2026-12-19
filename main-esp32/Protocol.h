@@ -63,6 +63,17 @@ struct CallData {
 namespace Protocol {
 
 static constexpr size_t MAX_UART_FRAME_LEN = 384; // Max characters per JSON line (excluding '\n')
+static constexpr uint16_t PROTOCOL_VERSION = 1;
+
+// CockpitSync BLE contract: Android writes commands to RX and subscribes to TX.
+static constexpr const char* BLE_SERVICE_UUID = "7d6f0001-6b7d-4c6d-9f01-435043534e43";
+static constexpr const char* BLE_RX_UUID      = "7d6f0002-6b7d-4c6d-9f01-435043534e43";
+static constexpr const char* BLE_TX_UUID      = "7d6f0003-6b7d-4c6d-9f01-435043534e43";
+
+// Shared line-framed message types and required routing:
+// telemetry, ignition, nav, call, ui_event, heartbeat, ack.
+// Main ESP32 owns telemetry, warning flags, ignition, navigation, and call state.
+// BLE and UART use the same JSON field names and sequence/timestamp rules.
 
 enum class FrameFeedResult : uint8_t {
   NONE = 0,

@@ -5,7 +5,7 @@
 
 namespace CydConfig {
 
-static constexpr const char* FIRMWARE_VERSION = "0.3.0-phase5";
+static constexpr const char* FIRMWARE_VERSION = "0.3.0-phase6";
 
 // CYD Display Orientation (ESP32-035 HW-951 ST7796 320x480 -> Landscape 480x320)
 static constexpr uint16_t CYD_ROTATION          = 1;

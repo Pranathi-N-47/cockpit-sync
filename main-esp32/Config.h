@@ -5,7 +5,7 @@
 namespace ClusterConfig {
 
 // Firmware version identifier
-static constexpr const char* FIRMWARE_VERSION = "0.2.0-phase4";
+static constexpr const char* FIRMWARE_VERSION = "0.3.0-phase6";
 
 // ---------------------------------------------------------------------------
 // Main ESP32 Potentiometer Pin Assignments (ADC1 Only — BLE/Wi-Fi Compatible)
