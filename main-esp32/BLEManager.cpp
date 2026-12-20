@@ -25,6 +25,14 @@ class BLEManager::RxCallbacks : public NimBLECharacteristicCallbacks {
   }
 };
 
+class TxCallbacks : public NimBLECharacteristicCallbacks {
+  void onSubscribe(NimBLECharacteristic*, NimBLEConnInfo& info, uint16_t subValue) override {
+    Serial.printf("[BLE TX] subscribed conn=%u notify=%u\n",
+                  static_cast<unsigned>(info.getConnHandle()),
+                  (subValue & 1) ? 1u : 0u);
+  }
+};
+
 BLEManager::BLEManager()
     : server_(nullptr), rx_characteristic_(nullptr), tx_characteristic_(nullptr),
       state_(nullptr), tx_seq_(0), last_telemetry_ms_(0), connected_(false) {}
@@ -33,7 +41,7 @@ void BLEManager::begin(ClusterState& state) {
   state_ = &state;
   g_ble = this;
 
-  NimBLEDevice::init("CockpitSync");
+  NimBLEDevice::init("MyVehicle");
   server_ = NimBLEDevice::createServer();
   server_->setCallbacks(new ServerCallbacks());
 
@@ -42,12 +50,13 @@ void BLEManager::begin(ClusterState& state) {
       Protocol::BLE_RX_UUID, NIMBLE_PROPERTY::WRITE | NIMBLE_PROPERTY::WRITE_NR);
   tx_characteristic_ = service->createCharacteristic(
       Protocol::BLE_TX_UUID, NIMBLE_PROPERTY::NOTIFY);
+  tx_characteristic_->setCallbacks(new TxCallbacks());
   rx_characteristic_->setCallbacks(new RxCallbacks());
 
   service->start();
   NimBLEAdvertising* advertising = NimBLEDevice::getAdvertising();
   advertising->addServiceUUID(Protocol::BLE_SERVICE_UUID);
-  advertising->setName("CockpitSync");
+  advertising->setName("MyVehicle");
   advertising->start();
 }
 
@@ -57,10 +66,17 @@ void BLEManager::update(ClusterState& state, uint32_t) {
 
 bool BLEManager::sendLine(const char* line) {
   if (!connected_ || tx_characteristic_ == nullptr || line == nullptr) return false;
-  tx_characteristic_->setValue(line);
-  tx_characteristic_->notify();
-  Serial.println(F("[BLE TX] notification sent"));
-  return true;
+  const size_t length = strlen(line);
+  bool sent = true;
+  for (size_t offset = 0; offset < length; offset += 20) {
+    const size_t chunk_length = (length - offset > 20) ? 20 : length - offset;
+    tx_characteristic_->setValue(reinterpret_cast<const uint8_t*>(line + offset), chunk_length);
+    if (!tx_characteristic_->notify()) sent = false;
+    if (offset + chunk_length < length) delay(5);
+  }
+  Serial.printf("[BLE TX] notify=%s bytes=%u\n", sent ? "true" : "false",
+                static_cast<unsigned>(length));
+  return sent;
 }
 
 void BLEManager::sendAck(uint32_t ref_seq, const char* cmd, bool ok, const char* detail) {

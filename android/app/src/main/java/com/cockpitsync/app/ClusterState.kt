@@ -13,7 +13,9 @@ data class ClusterState(
     val rpm: Float = 0f,
     val engineTempC: Float = 0f,
     val faults: List<String> = emptyList(),
-    val lastUpdateMs: Long = 0L
+    val lastUpdateMs: Long = 0L,
+    val navigation: NavigationUpdate = NavigationUpdate(false, "NONE", "", "", "", ""),
+    val call: CallUpdate = CallUpdate("NONE")
 )
 
 enum class AppScreen { SCAN, CONNECTING, IGNITION, DASHBOARD }

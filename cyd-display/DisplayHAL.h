@@ -12,6 +12,7 @@ public:
 
   void attachUart(UARTManager& uart) { uart_ = &uart; }
   void selectScreen(ClusterScreen screen);
+  void sendCallAction(const char* action);
 
   // Initializes ST7796 + XPT2046 + LVGL 9 in 480x320 landscape with backlight OFF (standby)
   void begin();
@@ -49,4 +50,6 @@ private:
   bool                 cached_has_tel_;
   bool                 cached_ble_;
   UartConnectionStatus cached_uart_status_;
+  uint32_t call_start_ms_;
+  char last_call_state_[16];
 };

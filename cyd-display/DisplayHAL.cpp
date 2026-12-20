@@ -9,20 +9,33 @@ using namespace CydConfig;
 
 namespace {
 
-// Automotive dark cockpit color palette (UI_SPECIFICATIONS.md Section 2)
-static constexpr uint32_t COL_BG           = 0x090D16;
-static constexpr uint32_t COL_PANEL        = 0x111827;
-static constexpr uint32_t COL_HEADER       = 0x0F172A;
-static constexpr uint32_t COL_BORDER       = 0x1E293B;
-static constexpr uint32_t COL_TRACK        = 0x1E293B;
-static constexpr uint32_t COL_TEXT_PRI     = 0xF8FAFC;
-static constexpr uint32_t COL_TEXT_SEC     = 0x94A3B8;
-static constexpr uint32_t COL_STALE        = 0x64748B;
-static constexpr uint32_t COL_CYAN         = 0x06B6D4;
+void copyDisplayText(char* out, size_t out_size, const char* in) {
+  if (out_size == 0) return;
+  size_t i = 0;
+  if (in != nullptr) {
+    while (in[i] != '\0' && i + 1 < out_size) {
+      const unsigned char c = static_cast<unsigned char>(in[i]);
+      out[i] = (c >= 32 && c <= 126) ? static_cast<char>(c) : ' ';
+      ++i;
+    }
+  }
+  out[i] = '\0';
+}
+
+// Bright high-contrast palette.
+static constexpr uint32_t COL_BG           = 0xFFFFFF;
+static constexpr uint32_t COL_PANEL        = 0xFFFFFF;
+static constexpr uint32_t COL_HEADER       = 0xE2E8F0;
+static constexpr uint32_t COL_BORDER       = 0x000000;
+static constexpr uint32_t COL_TRACK        = 0x000000;
+static constexpr uint32_t COL_TEXT_PRI     = 0x0F172A;
+static constexpr uint32_t COL_TEXT_SEC     = 0x000000;
+static constexpr uint32_t COL_STALE        = 0x000000;
+static constexpr uint32_t COL_CYAN         = 0x0284C7;
 static constexpr uint32_t COL_GREEN        = 0x22C55E;
 static constexpr uint32_t COL_AMBER        = 0xF59E0B;
 static constexpr uint32_t COL_RED          = 0xEF4444;
-static constexpr uint32_t COL_COOL_BLUE    = 0x38BDF8;
+static constexpr uint32_t COL_COOL_BLUE    = 0x0369A1;
 
 // Dashboard LVGL object handles (allocated once)
 lv_obj_t* g_root_dash      = nullptr;
@@ -35,6 +48,7 @@ lv_obj_t* g_nav_distance   = nullptr;
 lv_obj_t* g_nav_eta        = nullptr;
 lv_obj_t* g_diag_text      = nullptr;
 lv_obj_t* g_call_text      = nullptr;
+lv_obj_t* g_lbl_call_duration = nullptr;
 DisplayHAL* g_display_hal  = nullptr;
 
 void setScreenVisible(lv_obj_t* root, bool visible) {
@@ -55,7 +69,7 @@ void screenButtonEvent(lv_event_t* event) {
 
 lv_obj_t* createScreenButton(lv_obj_t* parent, const char* text, int16_t x, ClusterScreen screen) {
   lv_obj_t* button = lv_button_create(parent);
-  lv_obj_set_size(button, 62, 24);
+  lv_obj_set_size(button, 60, 24);
   lv_obj_set_pos(button, x, 3);
   lv_obj_add_event_cb(button, screenButtonEvent, LV_EVENT_CLICKED,
                       reinterpret_cast<void*>(static_cast<uintptr_t>(screen)));
@@ -152,8 +166,14 @@ DisplayHAL::DisplayHAL()
       cached_stale_(false),
       cached_has_tel_(false),
       cached_ble_(false),
-      cached_uart_status_(UartConnectionStatus::WAITING_FOR_DATA) {
+      cached_uart_status_(UartConnectionStatus::WAITING_FOR_DATA),
+      call_start_ms_(0) {
+  last_call_state_[0] = '\0';
   g_display_hal = this;
+}
+
+void DisplayHAL::sendCallAction(const char* action) {
+  if (uart_ != nullptr && action != nullptr) uart_->sendCallAction(action, millis());
 }
 
 void DisplayHAL::selectScreen(ClusterScreen screen) {
@@ -521,8 +541,8 @@ void DisplayHAL::buildDashboardUi() {
   lv_obj_set_style_text_color(g_lbl_temp_val, lv_color_hex(COL_STALE), 0);
   lv_obj_align(g_lbl_temp_val, LV_ALIGN_RIGHT_MID, -10, 0);
 
-  createScreenButton(header, "DASH", 288, ClusterScreen::DASHBOARD);
-  createScreenButton(header, "NAV", 352, ClusterScreen::NAVIGATION);
+  createScreenButton(header, "DASH", 284, ClusterScreen::DASHBOARD);
+  createScreenButton(header, "NAV", 350, ClusterScreen::NAVIGATION);
   createScreenButton(header, "DIAG", 416, ClusterScreen::DIAGNOSTICS);
 
   buildNavigationUi();
@@ -537,7 +557,7 @@ void DisplayHAL::buildNavigationUi() {
   lv_obj_set_style_bg_color(g_root_nav, lv_color_hex(COL_BG), 0);
   lv_obj_set_style_bg_opa(g_root_nav, LV_OPA_COVER, 0);
   lv_obj_set_style_border_width(g_root_nav, 0, 0);
-  lv_obj_set_style_pad_all(g_root_nav, 12, 0);
+  lv_obj_set_style_pad_all(g_root_nav, 0, 0);
   lv_obj_set_hidden(g_root_nav, true);
 
   lv_obj_t* title = lv_label_create(g_root_nav);
@@ -549,15 +569,20 @@ void DisplayHAL::buildNavigationUi() {
   g_nav_title = lv_label_create(g_root_nav);
   lv_label_set_text(g_nav_title, "Navigation unavailable");
   lv_obj_set_style_text_font(g_nav_title, &lv_font_montserrat_32, 0);
+  lv_obj_set_width(g_nav_title, 456);
+  lv_obj_set_style_text_align(g_nav_title, LV_TEXT_ALIGN_CENTER, 0);
   lv_obj_set_style_text_color(g_nav_title, lv_color_hex(COL_CYAN), 0);
-  lv_obj_align(g_nav_title, LV_ALIGN_CENTER, 0, -40);
+  lv_obj_set_height(g_nav_title, 42);
+  lv_obj_set_pos(g_nav_title, 12, 42);
 
   g_nav_instruction = lv_label_create(g_root_nav);
   lv_label_set_long_mode(g_nav_instruction, LV_LABEL_LONG_WRAP);
-  lv_obj_set_width(g_nav_instruction, 440);
+  lv_obj_set_width(g_nav_instruction, 456);
+  lv_obj_set_height(g_nav_instruction, 132);
   lv_obj_set_style_text_font(g_nav_instruction, &lv_font_montserrat_20, 0);
+  lv_obj_set_style_text_align(g_nav_instruction, LV_TEXT_ALIGN_CENTER, 0);
+  lv_obj_set_pos(g_nav_instruction, 12, 92);
   lv_obj_set_style_text_color(g_nav_instruction, lv_color_hex(COL_TEXT_PRI), 0);
-  lv_obj_align(g_nav_instruction, LV_ALIGN_CENTER, 0, 10);
 
   g_nav_distance = lv_label_create(g_root_nav);
   g_nav_eta = lv_label_create(g_root_nav);
@@ -565,10 +590,14 @@ void DisplayHAL::buildNavigationUi() {
   lv_obj_set_style_text_font(g_nav_eta, &lv_font_montserrat_20, 0);
   lv_obj_set_style_text_color(g_nav_distance, lv_color_hex(COL_TEXT_SEC), 0);
   lv_obj_set_style_text_color(g_nav_eta, lv_color_hex(COL_TEXT_SEC), 0);
-  lv_obj_align(g_nav_distance, LV_ALIGN_BOTTOM_LEFT, 0, -20);
-  lv_obj_align(g_nav_eta, LV_ALIGN_BOTTOM_RIGHT, 0, -20);
-  createScreenButton(g_root_nav, "DASH", 288, ClusterScreen::DASHBOARD);
-  createScreenButton(g_root_nav, "NAV", 352, ClusterScreen::NAVIGATION);
+  lv_obj_set_width(g_nav_distance, 456);
+  lv_obj_set_width(g_nav_eta, 456);
+  lv_obj_set_style_text_align(g_nav_distance, LV_TEXT_ALIGN_CENTER, 0);
+  lv_obj_set_style_text_align(g_nav_eta, LV_TEXT_ALIGN_CENTER, 0);
+  lv_obj_set_hidden(g_nav_distance, true);
+  lv_obj_set_pos(g_nav_eta, 12, 276);
+  createScreenButton(g_root_nav, "DASH", 284, ClusterScreen::DASHBOARD);
+  createScreenButton(g_root_nav, "NAV", 350, ClusterScreen::NAVIGATION);
   createScreenButton(g_root_nav, "DIAG", 416, ClusterScreen::DIAGNOSTICS);
 }
 
@@ -579,7 +608,7 @@ void DisplayHAL::buildDiagnosticsUi() {
   lv_obj_set_style_bg_color(g_root_diag, lv_color_hex(COL_BG), 0);
   lv_obj_set_style_bg_opa(g_root_diag, LV_OPA_COVER, 0);
   lv_obj_set_style_border_width(g_root_diag, 0, 0);
-  lv_obj_set_style_pad_all(g_root_diag, 12, 0);
+  lv_obj_set_style_pad_all(g_root_diag, 0, 0);
   lv_obj_set_hidden(g_root_diag, true);
 
   lv_obj_t* title = lv_label_create(g_root_diag);
@@ -592,15 +621,15 @@ void DisplayHAL::buildDiagnosticsUi() {
   lv_obj_set_style_text_font(g_diag_text, &lv_font_montserrat_14, 0);
   lv_obj_set_style_text_color(g_diag_text, lv_color_hex(COL_TEXT_PRI), 0);
   lv_obj_align(g_diag_text, LV_ALIGN_TOP_LEFT, 0, 42);
-  createScreenButton(g_root_diag, "DASH", 288, ClusterScreen::DASHBOARD);
-  createScreenButton(g_root_diag, "NAV", 352, ClusterScreen::NAVIGATION);
+  createScreenButton(g_root_diag, "DASH", 284, ClusterScreen::DASHBOARD);
+  createScreenButton(g_root_diag, "NAV", 350, ClusterScreen::NAVIGATION);
   createScreenButton(g_root_diag, "DIAG", 416, ClusterScreen::DIAGNOSTICS);
 }
 
 void DisplayHAL::buildCallOverlay() {
   g_call_overlay = lv_obj_create(lv_screen_active());
   lv_obj_set_scrollable(g_call_overlay, false);
-  lv_obj_set_size(g_call_overlay, 440, 180);
+  lv_obj_set_size(g_call_overlay, 400, 150);
   lv_obj_center(g_call_overlay);
   lv_obj_set_style_bg_color(g_call_overlay, lv_color_hex(COL_HEADER), 0);
   lv_obj_set_style_bg_opa(g_call_overlay, LV_OPA_COVER, 0);
@@ -611,7 +640,18 @@ void DisplayHAL::buildCallOverlay() {
   g_call_text = lv_label_create(g_call_overlay);
   lv_obj_set_style_text_font(g_call_text, &lv_font_montserrat_20, 0);
   lv_obj_set_style_text_color(g_call_text, lv_color_hex(COL_TEXT_PRI), 0);
-  lv_obj_align(g_call_text, LV_ALIGN_TOP_MID, 0, 15);
+  lv_obj_set_width(g_call_text, 360);
+  lv_obj_set_height(g_call_text, 120);
+  lv_obj_set_style_text_align(g_call_text, LV_TEXT_ALIGN_CENTER, 0);
+  lv_obj_align(g_call_text, LV_ALIGN_TOP_MID, 0, 12);
+
+  g_lbl_call_duration = lv_label_create(lv_screen_active());
+  lv_obj_set_width(g_lbl_call_duration, 180);
+  lv_obj_set_style_text_align(g_lbl_call_duration, LV_TEXT_ALIGN_CENTER, 0);
+  lv_obj_set_style_text_font(g_lbl_call_duration, &lv_font_montserrat_14, 0);
+  lv_obj_set_style_text_color(g_lbl_call_duration, lv_color_hex(COL_GREEN), 0);
+  lv_obj_set_pos(g_lbl_call_duration, 100, 3);
+  lv_obj_set_hidden(g_lbl_call_duration, true);
 }
 
 void DisplayHAL::update(DisplayState& state) {
@@ -642,7 +682,7 @@ void DisplayHAL::update(DisplayState& state) {
     syncNavigation(state);
     state.dirty_nav = false;
   }
-  if (state.dirty_call) {
+  if (state.dirty_call || strcmp(state.call.state, "ACTIVE") == 0) {
     syncCall(state);
     state.dirty_call = false;
   }
@@ -652,14 +692,24 @@ void DisplayHAL::update(DisplayState& state) {
 
 void DisplayHAL::syncNavigation(const DisplayState& state) {
   if (!g_nav_title) return;
-  lv_label_set_text(g_nav_title, state.nav.available && state.nav.active
-                                 ? state.nav.direction
-                                 : "NAVIGATION UNAVAILABLE");
+  char direction[32];
+  char distance[40];
+  char instruction[128];
+  char eta[40];
+  copyDisplayText(direction, sizeof(direction), state.nav.direction);
+  copyDisplayText(distance, sizeof(distance), state.nav.distance);
+  copyDisplayText(instruction, sizeof(instruction), state.nav.instruction);
+  copyDisplayText(eta, sizeof(eta), state.nav.eta);
+  lv_label_set_text_fmt(g_nav_title, "%s%s%s",
+                        state.nav.available && state.nav.active ? direction : "NAVIGATION",
+                        state.nav.available && state.nav.active && distance[0] ? " " : "",
+                        state.nav.available && state.nav.active ? distance : " UNAVAILABLE");
+  /* Keep the instruction separate and centered. */
   lv_label_set_text(g_nav_instruction, state.nav.available && state.nav.active
-                                      ? state.nav.instruction
+                                      ? instruction
                                       : "Enable Google Maps notification access");
-  lv_label_set_text_fmt(g_nav_distance, "Distance: %s", state.nav.distance);
-  lv_label_set_text_fmt(g_nav_eta, "ETA: %s", state.nav.eta);
+  lv_label_set_text(g_nav_distance, "");
+  lv_label_set_text_fmt(g_nav_eta, "ETA: %s", eta[0] ? eta : "Unavailable");
 }
 
 void DisplayHAL::syncDiagnostics(const DisplayState& state) {
@@ -676,12 +726,32 @@ void DisplayHAL::syncCall(const DisplayState& state) {
   if (!g_call_overlay || !g_call_text) return;
   const bool visible = strcmp(state.call.state, "INCOMING") == 0;
   if (visible) {
-    lv_label_set_text_fmt(g_call_text, "INCOMING CALL\n%s\n%s",
-                          state.call.caller_name[0] ? state.call.caller_name : "Unknown caller",
-                          state.call.caller_number[0] ? state.call.caller_number : "Number unavailable");
+    lv_label_set_text_fmt(g_call_text, "INCOMING CALL\n%s\n\nAccept or Decline on phone",
+                          state.call.caller_name[0] ? state.call.caller_name : "Unknown caller");
     lv_obj_clear_flag(g_call_overlay, LV_OBJ_FLAG_HIDDEN);
   } else {
     lv_obj_set_hidden(g_call_overlay, true);
+  }
+
+  const bool active = strcmp(state.call.state, "ACTIVE") == 0;
+  if (g_lbl_status) lv_obj_set_hidden(g_lbl_status, active);
+  if (g_lbl_call_duration) lv_obj_set_hidden(g_lbl_call_duration, !active);
+  if (strcmp(last_call_state_, state.call.state) != 0) {
+    strncpy(last_call_state_, state.call.state, sizeof(last_call_state_) - 1);
+    last_call_state_[sizeof(last_call_state_) - 1] = '\0';
+    if (active) call_start_ms_ = millis();
+    if (!active) call_start_ms_ = 0;
+  }
+  if (g_lbl_call_duration) {
+    if (active && call_start_ms_ != 0) {
+      const uint32_t elapsed = (millis() - call_start_ms_) / 1000;
+      lv_label_set_text_fmt(g_lbl_call_duration, "CALL %02lu:%02lu",
+                            static_cast<unsigned long>(elapsed / 60),
+                            static_cast<unsigned long>(elapsed % 60));
+      lv_obj_set_hidden(g_lbl_call_duration, false);
+    } else {
+      lv_obj_set_hidden(g_lbl_call_duration, true);
+    }
   }
 }
 
@@ -712,6 +782,8 @@ void DisplayHAL::applyIgnitionGate(DisplayState& state) {
 }
 
 void DisplayHAL::syncStatusHeader(const DisplayState& state, bool force) {
+  const bool call_active = strcmp(state.call.state, "ACTIVE") == 0;
+  lv_obj_set_hidden(g_lbl_status, call_active);
   if (force || state.ble_connected != cached_ble_) {
     cached_ble_ = state.ble_connected;
     const char* st_txt = state.ble_connected ? "CONNECTED" : "NOT CONNECTED";

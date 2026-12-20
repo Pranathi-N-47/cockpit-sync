@@ -5,7 +5,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONObject
-import android.util.Log
 
 class CockpitSyncViewModel : ViewModel() {
     private val _state = MutableStateFlow(ClusterState())
@@ -23,6 +22,12 @@ class CockpitSyncViewModel : ViewModel() {
     fun finishScan() { _state.value = _state.value.copy(scanning = false) }
     fun setDevice(name: String) { _state.value = _state.value.copy(scanning = false, deviceName = name) }
     fun beginConnecting() { _state.value = _state.value.copy(connecting = true, screen = AppScreen.CONNECTING) }
+    fun disconnected() {
+        _state.value = ClusterState(screen = AppScreen.SCAN)
+    }
+
+    fun setNavigation(update: NavigationUpdate) { _state.value = _state.value.copy(navigation = update) }
+    fun setCall(update: CallUpdate) { _state.value = _state.value.copy(call = update) }
 
     fun applyTelemetry(line: String) {
         runCatching {
@@ -35,8 +40,25 @@ class CockpitSyncViewModel : ViewModel() {
                 rpm = json.optDouble("rpm", 0.0).toFloat(),
                 engineTempC = json.optDouble("engine_temp_c", 0.0).toFloat(),
                 ignitionOn = json.optInt("ign", 0) != 0,
+                faults = buildList {
+                    val values = json.optJSONArray("faults")
+                    if (values != null) for (i in 0 until values.length()) add(plainWarning(values.optString(i)))
+                },
                 lastUpdateMs = System.currentTimeMillis()
             )
-        }.onFailure { Log.e("CockpitSyncBLE", "Telemetry parse failed: $line", it) }
+        }
+    }
+
+    private fun plainWarning(value: String) = when (value) {
+        "SPEED_HIGH" -> "Speed too high"
+        "BATTERY_LOW" -> "Battery voltage too low"
+        "BATTERY_HIGH" -> "Battery voltage too high"
+        "FUEL_LOW" -> "Fuel level low"
+        "RPM_HIGH" -> "Engine speed too high"
+        "ENGINE_TEMP_HIGH" -> "Engine temperature too high"
+        "SENSOR_FAULT" -> "Sensor fault"
+        "UART_STALE" -> "Main not connected"
+        "BLE_DISCONNECTED" -> "Phone not connected"
+        else -> value.replace('_', ' ').lowercase().replaceFirstChar { it.uppercase() }
     }
 }
